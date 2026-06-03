@@ -1,0 +1,10 @@
+
+[theme]
+# Opções: "light", "dark", ou "system" (pega a cor do celular/windows do usuário)
+base="dark"
+
+# Você pode até mudar as cores padrão aqui se quiser!
+primaryColor="#FF4B4B"
+backgroundColor="#0E1117"
+secondaryBackgroundColor="#262730"
+textColor="#FAFAFA"
