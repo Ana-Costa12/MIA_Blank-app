@@ -1,145 +1,111 @@
 import streamlit as st
 import pandas as pd
 import sqlite3
-import altair as alt
+import plotly.express as px
 
-# Configuração da página (Mobile-friendly e responsivo)
-st.set_page_config(page_title="NOC Control", page_icon="📡", layout="wide", initial_sidebar_state="auto")
+# --- 1. CONFIGURAÇÃO DA PÁGINA ---
+st.set_page_config(page_title="MIA - Painel Central", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
 
+# --- 2. CONTROLE DE ESTADO ---
+if 'tema' not in st.session_state: st.session_state.tema = '🌙 Escuro (Jarvis)'
+if 'pagina' not in st.session_state: st.session_state.pagina = 'PAINEL PRINCIPAL'
+
+def set_pagina(nome_pagina): st.session_state.pagina = nome_pagina
+
+# --- 3. LÓGICA DE CSS E TEMAS ---
+css_comum = """
+    #MainMenu {visibility: hidden;} footer {visibility: hidden;}
+    .stButton>button { width: 100%; transition: 0.3s; font-weight: bold; border-radius: 6px; }
+    [data-testid="stMetricValue"] { font-size: 3rem !important; }
+    .keep-card { border-radius: 8px; padding: 15px; margin-bottom: 15px; transition: 0.3s; word-wrap: break-word; }
+    .keep-card:hover { transform: translateY(-3px); box-shadow: 0 8px 15px rgba(0,0,0,0.3); }
+    .keep-header { font-size: 0.85em; margin-bottom: 8px; padding-bottom: 5px; opacity: 0.9; }
+    .keep-body { font-size: 1em; white-space: pre-wrap; }
+"""
+css_escuro = """
+    .stApp, [data-testid="stSidebar"] { background-color: #050a12 !important; font-family: 'Courier New', Courier, monospace !important; }
+    h1, h2, h3, h4, p, span, div, label { color: #00E5FF !important; }
+    h1 { text-transform: uppercase; letter-spacing: 2px; border-bottom: 1px solid #00E5FF; padding-bottom: 10px; }
+    .stButton>button { background-color: rgba(0, 229, 255, 0.05); color: #00E5FF !important; border: 1px solid #00E5FF; }
+    .stButton>button:hover { background-color: #00E5FF; color: #050a12 !important; box-shadow: 0 0 15px #00E5FF; }
+    .keep-card { background-color: rgba(0, 229, 255, 0.05); border: 1px solid #00E5FF; border-left: 4px solid #00E5FF; }
+    .keep-header { border-bottom: 1px dashed rgba(0, 229, 255, 0.3); }
+"""
+css_claro = """
+    .stApp, [data-testid="stSidebar"] { background-color: #F4F4F9 !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; }
+    h1, h2, h3, h4, p, span, div, label { color: #4A148C !important; }
+    h1 { text-transform: uppercase; letter-spacing: 2px; border-bottom: 2px solid #9C27B0; padding-bottom: 10px; }
+    .stButton>button { background-color: #FFFFFF; color: #9C27B0 !important; border: 1px solid #CE93D8; }
+    .keep-card { background-color: #FFFFFF; border: 1px solid #E1BEE7; border-left: 4px solid #9C27B0; }
+"""
+
+if st.session_state.tema == '☀️ Claro (Roxo)':
+    st.markdown(f"<style>{css_comum} {css_claro}</style>", unsafe_allow_html=True)
+    tema_graf, cor_critica, cor_outros = 'plotly_white', '#D84315', '#7B1FA2'
+else:
+    st.markdown(f"<style>{css_comum} {css_escuro}</style>", unsafe_allow_html=True)
+    tema_graf, cor_critica, cor_outros = 'plotly_dark', '#FF5722', '#00E5FF'
+
+# --- 4. BANCO DE DADOS ---
 CAMINHO_BD = r'C:\Users\asantos\OneDrive\Documentos\MIA\incidentes.db'
-
-def carregar_dados():
+def carregar_dados(query):
     try:
         conn = sqlite3.connect(CAMINHO_BD)
-        df_lido = pd.read_sql_query("SELECT * FROM incidentes", conn)
+        df = pd.read_sql_query(query, conn)
         conn.close()
-        
-        if not df_lido.empty:
-            df_lido['data_registro'] = pd.to_datetime(df_lido['data_registro'])
-            
-            # --- BLINDAGEM CONTRA BANCO DE DADOS ANTIGO ---
-            if 'categoria' not in df_lido.columns:
-                df_lido['categoria'] = '🚨 Incidente Real'
-            if 'interface' not in df_lido.columns:
-                df_lido['interface'] = '-'
-            if 'ip' not in df_lido.columns:
-                df_lido['ip'] = '-'
-                
-        return df_lido
-    except:
-        return pd.DataFrame()
+        return df
+    except: return pd.DataFrame()
 
-# =========================================================
-# 🎛️ LAYOUT FIXO DO TOPO: TÍTULO À ESQUERDA, BOTÃO À DIREITA
-# =========================================================
-col_titulo, col_botao = st.columns([0.8, 0.2])
+# --- 5. SIDEBAR ---
+with st.sidebar:
+    st.markdown("### CONFIGURAÇÃO")
+    tema = st.selectbox("🎨 TEMA", ['🌙 Escuro (Jarvis)', '☀️ Claro (Roxo)'], label_visibility="collapsed")
+    if tema != st.session_state.tema: st.session_state.tema = tema; st.rerun()
+    st.write("---")
+    st.markdown("### NAVEGAÇÃO")
+    st.button("📊 PAINEL PRINCIPAL", on_click=set_pagina, args=('PAINEL PRINCIPAL',))
+    st.button("🧠 ANÁLISES DA IA", on_click=set_pagina, args=('ANÁLISES DA IA',))
+    st.button("💬 MENSAGENS DM", on_click=set_pagina, args=('MENSAGENS DM',))
+    st.button("🚧 TESTES E MIGRAÇÕES", on_click=set_pagina, args=('TESTES E MIGRAÇÕES',))
 
-with col_titulo:
-    st.markdown("<h2 style='margin-top: -15px; margin-bottom: 0px;'>📡 NOC Dashboard: Centro de Controle</h2>", unsafe_allow_html=True)
-    st.markdown("<p style='color: gray; font-size: 14px;'>Monitoramento automatizado e gerenciamento silencioso</p>", unsafe_allow_html=True)
+# --- 6. CABEÇALHO E CORPO ---
+st.title("🤖 MONITORAMENTO INTELIGENTE DE ALARMES - MIA")
+st.markdown(f"**STATUS:** `ONLINE` | **REDE:** `CONECTA NETWORK` | **TELA:** `{st.session_state.pagina}`")
+if st.button("🔄 ATUALIZAR DADOS"): st.rerun()
+st.write("---")
 
-with col_botao:
-    # O botão fica fixo no canto superior direito da tela
-    if st.button("🔄 Sincronizar Painel", use_container_width=True):
-        st.rerun()
+# --- 7. RENDERIZAÇÃO DAS TELAS ---
+if st.session_state.pagina == 'PAINEL PRINCIPAL':
+    df_graf = carregar_dados("SELECT substr(data_registro, 1, 10) as Data, CASE WHEN categoria = '🚨 Incidente Real' THEN 'Falhas Críticas' ELSE 'Outros' END as Tipo, count(id) as Vol FROM incidentes WHERE data_registro IS NOT NULL GROUP BY Data, Tipo")
+    if not df_graf.empty:
+        col_g, col_m = st.columns([8, 2])
+        with col_g:
+            fig = px.line(df_graf, x='Data', y='Vol', color='Tipo', markers=True, color_discrete_map={'Falhas Críticas': cor_critica, 'Outros': cor_outros})
+            fig.update_layout(template=tema_graf, plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig, use_container_width=True)
+        with col_m:
+            st.markdown(f"<h1 style='color: {cor_critica}'>{df_graf[df_graf.Tipo=='Falhas Críticas'].Vol.sum()}</h1><p>FALHAS CRÍTICAS</p>", unsafe_allow_html=True)
+    st.subheader(">> LOG DE OCORRÊNCIAS")
+    st.dataframe(carregar_dados("SELECT data_registro, equipamento, descricao, status, usuario FROM incidentes WHERE categoria = '🚨 Incidente Real' ORDER BY id DESC"), use_container_width=True, hide_index=True)
 
-st.divider()
+elif st.session_state.pagina == 'ANÁLISES DA IA':
+    st.subheader(">> BASE DE CONHECIMENTO E DIAGNÓSTICOS N3")
+    df_ia = carregar_dados("SELECT * FROM incidentes WHERE categoria = '🧠 Análises IA' ORDER BY id DESC")
+    if not df_ia.empty:
+        colunas = st.columns(3)
+        for index, row in df_ia.iterrows():
+            with colunas[index % 3]:
+                id_origem = row['codigo']
+                alerta_texto = "Alerta não vinculado"
+                if str(id_origem).isdigit():
+                    busca = carregar_dados(f"SELECT descricao FROM incidentes WHERE id = {id_origem}")
+                    if not busca.empty: alerta_texto = busca['descricao'].iloc[0]
+                st.markdown(f"""<div class="keep-card"><div style="background: rgba(255,87,34,0.1); padding: 5px; border-left: 3px solid #FF5722;"><small style="color: #FF5722;">🚨 <strong>ORIGEM:</strong></small><br><small style="color: #FF5722;">{alerta_texto[:100]}...</small></div><div class="keep-header">🤖 {row['usuario']} | {row['data_registro']}</div><div class="keep-body">{row['descricao']}</div></div>""", unsafe_allow_html=True)
 
-# Carrega os dados do banco
-df = carregar_dados()
+elif st.session_state.pagina == 'MENSAGENS DM':
+    for _, row in carregar_dados("SELECT * FROM incidentes WHERE categoria = '💬 Mensagens DM' ORDER BY id DESC").iterrows():
+        st.markdown(f"<div class='keep-card'><div class='keep-header'>👤 {row['usuario']} | {row['data_registro']}</div><div class='keep-body'>{row['descricao']}</div></div>", unsafe_allow_html=True)
 
-if df.empty:
-    st.info("Aguardando a chegada de logs do sistema...")
-else:
-    # =========================================================
-    # 🧭 NOVO: MENU DE NAVEGAÇÃO LATERAL (SIDEBAR)
-    # =========================================================
-    st.sidebar.markdown("## 🧭 Menu de Navegação")
-    opcao_tela = st.sidebar.radio(
-        "Selecione a visualização:",
-        ["🚨 Incidentes Reais", "📥 Mensagens DM", "🚧 Testes e Migrações"]
-    )
-    st.sidebar.divider()
-
-    # --- TELA 1: INCIDENTES REAIS ---
-    if opcao_tela == "🚨 Incidentes Reais":
-        st.subheader("🚨 Painel de Falhas em Tempo Real")
-        
-        df_real = df[df['categoria'] == '🚨 Incidente Real'].sort_values(by='data_registro', ascending=False)
-        
-        if df_real.empty:
-            st.success("Nenhuma falha real detectada no momento!")
-        else:
-            # Painel de Destaques dos 3 últimos
-            st.markdown("### 🔥 Últimos Alertas")
-            ultimos_3 = df_real.head(3)
-            colunas_destaque = st.columns(3)
-            
-            for idx, row in enumerate(ultimos_3.itertuples()):
-                if idx < 3:
-                    with colunas_destaque[idx]:
-                        if row.status == '🚨 Aberto':
-                            st.error(f"**🛑 {row.equipamento}**\n\n{row.descricao}\n\n⏱️ {row.data_evento}")
-                        else:
-                            st.success(f"**✅ {row.equipamento}**\n\nResolvido\n\n⏱️ {row.data_evento}")
-            
-            st.divider()
-            
-            # --- NOVO: GRÁFICO EM MODO DE LINHA PURA (ESTILO TIMELINE) ---
-            st.markdown("### 📈 Evolução Temporal (Incidentes vs Resoluções)")
-            
-            df_cronologico = df_real.sort_values(by='data_registro')
-            df_timeline = df_cronologico.groupby(['data_registro', 'status']).size().unstack(fill_value=0)
-            df_crescimento = df_timeline.cumsum().reset_index()
-            
-            if '🚨 Aberto' not in df_crescimento.columns: df_crescimento['🚨 Aberto'] = 0
-            if '✅ Resolvido' not in df_crescimento.columns: df_crescimento['✅ Resolvido'] = 0
-                
-            df_melted = pd.melt(df_crescimento, id_vars=['data_registro'], 
-                                value_vars=['🚨 Aberto', '✅ Resolvido'], 
-                                var_name='Status', value_name='Quantidade')
-
-            cores = alt.Scale(domain=['🚨 Aberto', '✅ Resolvido'], range=['#FF4B4B', '#00CC00'])
-            
-            # Alterado de mark_area para mark_line para aplicar o Modo de Linhas Puras
-            grafico_linha = alt.Chart(df_melted).mark_line(
-                strokeWidth=3, # Deixa a linha mais espessa e visível
-                point=True     # Adiciona círculos nos pontos de dados para indicar os eventos
-            ).encode(
-                x=alt.X('data_registro:T', title='Linha do Tempo', axis=alt.Axis(format='%d/%m %H:%M')),
-                y=alt.Y('Quantidade:Q', title='Volume Acumulado'),
-                color=alt.Color('Status:N', scale=cores, legend=alt.Legend(orient='bottom')),
-                tooltip=['data_registro:T', 'Status:N', 'Quantidade:Q']
-            ).properties(height=350).interactive()
-            
-            st.altair_chart(grafico_linha, use_container_width=True)
-            
-            st.divider()
-            
-            # Tabela de Histórico
-            st.markdown("### 📋 Histórico Completo")
-            st.dataframe(df_real[['status', 'equipamento', 'interface', 'ip', 'descricao', 'data_evento']], use_container_width=True, hide_index=True)
-
-    # --- TELA 2: MENSAGENS DM ---
-    elif opcao_tela == "📥 Mensagens DM":
-        st.subheader("📥 Caixa de Entrada: Mensagens Diretas (DM)")
-        st.markdown("Mensagens enviadas diretamente pelos técnicos ao privado do bot.")
-        
-        df_dm = df[df['categoria'] == '💬 Reporte DM'].sort_values(by='data_registro', ascending=False)
-        
-        if df_dm.empty:
-            st.info("Nenhuma mensagem recebida via DM até o momento.")
-        else:
-            st.dataframe(df_dm[['usuario', 'equipamento', 'descricao', 'data_registro']], use_container_width=True, hide_index=True)
-
-    # --- TELA 3: TESTES E MIGRAÇÕES ---
-    elif opcao_tela == "🚧 Testes e Migrações":
-        st.subheader("🚧 Registro de Manutenções, Testes e Migrações")
-        st.markdown("Alarmes gerados em grupo onde o bot foi marcado, isolados automaticamente para não distorcer as métricas reais.")
-        
-        df_testes = df[df['categoria'].isin(['🚧 Teste/Migração', '📝 Auditoria/Anotação'])].sort_values(by='data_registro', ascending=False)
-        
-        if df_testes.empty:
-            st.info("Nenhum alarme de teste ou migração registrado.")
-        else:
-            st.dataframe(df_testes[['categoria', 'usuario', 'equipamento', 'descricao', 'data_registro']], use_container_width=True, hide_index=True)
+elif st.session_state.pagina == 'TESTES E MIGRAÇÕES':
+    st.subheader(">> REGISTROS DE MANUTENÇÃO MANUAL")
+    st.dataframe(carregar_dados("SELECT data_registro, descricao, usuario FROM incidentes WHERE categoria = '🚧 Testes e Migrações' ORDER BY id DESC"), use_container_width=True, hide_index=True)
